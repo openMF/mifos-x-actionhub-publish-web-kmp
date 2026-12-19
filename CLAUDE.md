@@ -1,5 +1,12 @@
 # CLAUDE.md — mifos-x-actionhub-publish-web-kmp (Tier 3 — Web hosts)
 
+> **READ FIRST — the constellation SoT:** [openMF/mifos-x-actionhub/DEVELOPMENT.md](https://github.com/openMF/mifos-x-actionhub/blob/main/DEVELOPMENT.md).
+> Its **"Where does my change go?" router (§2)** tells you whether a change belongs HERE (this Tier-3 **Web (Kotlin/JS + Wasm) hosts** ladder) or elsewhere: cross-platform fan-out / inputs → the
+> orchestrator `openMF/mifos-x-actionhub`; another platform → that `publish-*-kmp`; app dispatch
+> → the consumer app. If it isn't THIS repo's work, STOP and go there — never hand-patch across
+> tiers. `AGENTS.md` carries the same contract for Codex / Cursor / other AI.
+
+
 > **You are in a TIER-3 PUBLISH repo.** Before editing anything, check whether
 > the change actually belongs in the **orchestrator** (`openMF/mifos-x-actionhub`).
 > Full decision guide: [`mifos-x-actionhub/CONTRIBUTING.md`](https://github.com/openMF/mifos-x-actionhub/blob/main/CONTRIBUTING.md)
