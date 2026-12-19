@@ -1,0 +1,62 @@
+# Sub-action: build — Kotlin/JS browser distribution build
+# Part of openMF/mifos-x-actionhub-publish-web-kmp@v2.0.0
+# Lifted from openMF/mifos-x-actionhub-build-web-app-kmp@v1.0.1.
+name: 'KMP Publish Web — Build (browser distribution)'
+description: 'Build the web browser distribution — target resolved from the consumer''s app-profile web.target (default: compatibility = Kotlin/Wasm + Kotlin/JS fallback), Kotlin/JS when absent.'
+author: 'Mifos Initiative'
+branding: { icon: 'package', color: 'blue' }
+
+inputs:
+  web_package_name: { required: true,  description: 'Web module name (e.g. cmp-web)' }
+  flavor:           { required: false, default: '', description: 'KMP flavor (-PkmpFlavor); empty = module default. Pass it, or a prod release ships the default (demo) build.' }
+  java-version:     { required: false, default: '17', description: 'JDK version' }
+
+outputs:
+  dist_dir:
+    description: 'Path to the built distribution dir'
+    value: ${{ steps.locate.outputs.dist_dir }}
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-java@v5
+      with: { distribution: zulu, java-version: '${{ inputs.java-version }}' }
+
+    - uses: gradle/actions/setup-gradle@v5
+
+    - name: Resolve web build target
+      id: webtarget
+      shell: bash
+      env: { PKG: '${{ inputs.web_package_name }}' }
+      run: |
+        # The web build TARGET is the consumer's own choice. kmp-project-template (+ its forks) ship
+        # deployment/_shared/scripts/web-target.sh — the single source of truth that resolves
+        # app-profile/platforms/web/web.yaml#web.target (default: compatibility = Kotlin/Wasm with a
+        # Kotlin/JS fallback) → the Gradle task + dist dir. Consumers that predate it keep Kotlin/JS,
+        # so this stays backward-compatible for every other repo.
+        RESOLVER="deployment/_shared/scripts/web-target.sh"
+        if [ -f "$RESOLVER" ]; then
+          IFS=$'\t' read -r TGT TASK DIST < <(bash "$RESOLVER" resolve)
+          echo "web.target=$TGT (resolved via $RESOLVER) → task=$TASK dist=$DIST"
+        else
+          TGT=js; TASK=":$PKG:jsBrowserDistribution"; DIST="$PKG/build/dist/js/productionExecutable"
+          echo "no $RESOLVER in consumer — Kotlin/JS fallback → task=$TASK dist=$DIST"
+        fi
+        { echo "target=$TGT"; echo "task=$TASK"; echo "dist=$DIST"; } >> "$GITHUB_OUTPUT"
+
+    - name: Build web distribution
+      shell: bash
+      env: { TASK: '${{ steps.webtarget.outputs.task }}', FLAVOR: '${{ inputs.flavor }}' }
+      run: ./gradlew "$TASK" ${FLAVOR:+"-PkmpFlavor=$FLAVOR"}
+
+    - name: Locate dist dir
+      id: locate
+      shell: bash
+      env: { DIST: '${{ steps.webtarget.outputs.dist }}' }
+      run: |
+        [[ -d "$DIST" ]] || { echo "::error::dist not found at $DIST"; exit 1; }
+        echo "dist_dir=$DIST" >> "$GITHUB_OUTPUT"
+        echo "✅ Built $(ls -1 "$DIST" | wc -l) files at $DIST"
+
+    - uses: actions/upload-artifact@v6
+      with: { name: web-dist, path: '${{ steps.locate.outputs.dist_dir }}' }
