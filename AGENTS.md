@@ -1,11 +1,11 @@
 # AGENTS.md — mifos-x-actionhub-publish-web-kmp (Codex / Cursor / other AI)
 
 > For non-Claude AI agents. Claude reads `CLAUDE.md`; both carry the same contract and both
-> point at the constellation SoT: **[openMF/mifos-x-actionhub/DEVELOPMENT.md](https://github.com/openMF/mifos-x-actionhub/blob/main/DEVELOPMENT.md)**.
+> point at the constellation SoT: **[openMF/mifos-x-actionhub/DEVELOPMENT.md](https://github.com/openMF/mifos-x-actionhub/blob/HEAD/DEVELOPMENT.md)**.
 
 ## Read first
 
-Read the SoT before editing: https://github.com/openMF/mifos-x-actionhub/blob/main/DEVELOPMENT.md
+Read the SoT before editing: https://github.com/openMF/mifos-x-actionhub/blob/HEAD/DEVELOPMENT.md
 It has the **"Where does my change go?" router (§2)** and the **ordered bottom-up change
 procedure (§5)**.
 

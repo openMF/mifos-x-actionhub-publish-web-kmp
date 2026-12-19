@@ -1,6 +1,6 @@
 # CLAUDE.md — mifos-x-actionhub-publish-web-kmp (Tier 3 — Web hosts)
 
-> **READ FIRST — the constellation SoT:** [openMF/mifos-x-actionhub/DEVELOPMENT.md](https://github.com/openMF/mifos-x-actionhub/blob/main/DEVELOPMENT.md).
+> **READ FIRST — the constellation SoT:** [openMF/mifos-x-actionhub/DEVELOPMENT.md](https://github.com/openMF/mifos-x-actionhub/blob/HEAD/DEVELOPMENT.md).
 > Its **"Where does my change go?" router (§2)** tells you whether a change belongs HERE (this Tier-3 **Web (Kotlin/JS + Wasm) hosts** ladder) or elsewhere: cross-platform fan-out / inputs → the
 > orchestrator `openMF/mifos-x-actionhub`; another platform → that `publish-*-kmp`; app dispatch
 > → the consumer app. If it isn't THIS repo's work, STOP and go there — never hand-patch across
