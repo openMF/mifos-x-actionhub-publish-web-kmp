@@ -1,0 +1,71 @@
+# Sub-action: gh-pages — Deploy to GitHub Pages via Pages deploy API
+# Part of openMF/mifos-x-actionhub-publish-web-kmp@v2.0.7
+#
+# Uses actions/upload-pages-artifact + actions/deploy-pages — deploys through the
+# Pages REST API instead of pushing to a gh-pages branch. This avoids any
+# repository ruleset on `~ALL` branches blocking the deploy commit, and is the
+# modern GitHub-recommended path when the repo's Pages build_type is `workflow`.
+#
+# Repo prerequisite (one-time): Settings → Pages → Build and deployment →
+# Source = "GitHub Actions".
+#
+# target_stage drives the Pages environment name only — preview / staging /
+# production all resolve to the single Pages URL of the repo
+# (https://<owner>.github.io/<repo>/). Per-environment URL separation is no
+# longer offered by GitHub Pages once `build_type: workflow` is selected.
+name: 'KMP Publish Web — GitHub Pages'
+description: 'Deploy Kotlin/JS distribution to GitHub Pages via the Pages deploy API (preview/staging/production).'
+author: 'Mifos Initiative'
+branding: { icon: 'send', color: 'gray' }
+
+inputs:
+  web_package_name: { required: true,  description: 'Web module name' }
+  flavor:           { required: false, default: '', description: 'KMP flavor (-PkmpFlavor); empty = module default. Pass it, or a prod release ships the default (demo) build.' }
+  target_stage:     { required: false, default: 'production', description: 'preview | staging | production' }
+  java-version:     { required: false, default: '17',         description: 'JDK version' }
+
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-java@v5
+      with: { distribution: zulu, java-version: '${{ inputs.java-version }}' }
+
+    - name: Resolve web build target
+      id: webtarget
+      shell: bash
+      env: { PKG: '${{ inputs.web_package_name }}' }
+      run: |
+        # SoT: consumer's deployment/_shared/scripts/web-target.sh resolves app-profile
+        # web.target (default: compatibility = Kotlin/Wasm + Kotlin/JS fallback) → task + dist.
+        # Kotlin/JS fallback for consumers without the resolver.
+        RESOLVER="deployment/_shared/scripts/web-target.sh"
+        if [ -f "$RESOLVER" ]; then
+          IFS=$'\t' read -r TGT TASK DIST < <(bash "$RESOLVER" resolve)
+          echo "web.target=$TGT (resolved via $RESOLVER) → task=$TASK dist=$DIST"
+        else
+          TGT=js; TASK=":$PKG:jsBrowserDistribution"; DIST="$PKG/build/dist/js/productionExecutable"
+          echo "no $RESOLVER in consumer — Kotlin/JS fallback → task=$TASK dist=$DIST"
+        fi
+        { echo "target=$TGT"; echo "task=$TASK"; echo "dist=$DIST"; } >> "$GITHUB_OUTPUT"
+
+    - name: Build distribution
+      shell: bash
+      env: { TASK: '${{ steps.webtarget.outputs.task }}', FLAVOR: '${{ inputs.flavor }}' }
+      run: ./gradlew "$TASK" ${FLAVOR:+"-PkmpFlavor=$FLAVOR"}
+
+    - name: Validate target_stage
+      shell: bash
+      env: { TARGET_STAGE: '${{ inputs.target_stage }}' }
+      run: |
+        case "$TARGET_STAGE" in
+          preview|staging|production) ;;
+          *) echo "::error::Invalid target_stage: $TARGET_STAGE"; exit 2 ;;
+        esac
+
+    - name: Upload Pages artifact
+      uses: actions/upload-pages-artifact@v3
+      with:
+        path: ${{ steps.webtarget.outputs.dist }}
+
+    - name: Deploy to GitHub Pages
+      uses: actions/deploy-pages@v4

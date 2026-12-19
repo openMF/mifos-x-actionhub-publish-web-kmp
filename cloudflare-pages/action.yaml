@@ -1,0 +1,87 @@
+# Sub-action: cloudflare-pages — build the Kotlin/JS distribution and deploy it via Wrangler.
+#
+# Same build + stage contract as gh-pages/action.yaml (the ladder calls every host the same way),
+# plus the Cloudflare identity. Stages map to Pages branches: production → the project's production
+# branch (<project>.pages.dev); preview / staging → branch deployments (<stage>.<project>.pages.dev).
+#
+# A `_worker.js` / `_headers` in the distribution is deployed with it (Pages advanced mode).
+name: 'KMP Publish Web — Cloudflare Pages'
+description: 'Build the Kotlin/JS distribution and deploy it to Cloudflare Pages via Wrangler.'
+author: 'Mifos Initiative'
+branding: { icon: 'cloud', color: 'orange' }
+
+inputs:
+  web_package_name:      { required: true,  description: 'Web module name (e.g. cmp-web)' }
+  target_stage:          { required: false, default: 'production', description: 'preview | staging | production' }
+  java-version:          { required: false, default: '17', description: 'JDK version' }
+  flavor:                { required: false, default: '', description: 'KMP flavor (-PkmpFlavor); empty = module default' }
+  cloudflare_api_token:  { required: true,  description: 'Cloudflare API token with Account · Cloudflare Pages · Edit' }
+  cloudflare_account_id: { required: true,  description: 'Cloudflare account ID' }
+  project_name:          { required: false, default: '', description: 'Pages project name (default: the repository name)' }
+  production_branch:     { required: false, default: 'main', description: "The Pages project's production branch" }
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Validate inputs
+      shell: bash
+      env:
+        TARGET_STAGE: ${{ inputs.target_stage }}
+        TOKEN:        ${{ inputs.cloudflare_api_token }}
+        ACCOUNT:      ${{ inputs.cloudflare_account_id }}
+      run: |
+        case "$TARGET_STAGE" in
+          preview|staging|production) ;;
+          *) echo "::error::Invalid target_stage: $TARGET_STAGE"; exit 2 ;;
+        esac
+        [ -n "$TOKEN" ]   || { echo "::error::cloudflare_api_token is empty"; exit 2; }
+        [ -n "$ACCOUNT" ] || { echo "::error::cloudflare_account_id is empty"; exit 2; }
+
+    - uses: actions/setup-java@v4
+      with: { distribution: zulu, java-version: '${{ inputs.java-version }}' }
+
+    - name: Resolve web build target
+      id: webtarget
+      shell: bash
+      env: { PKG: '${{ inputs.web_package_name }}' }
+      run: |
+        # SoT: consumer's deployment/_shared/scripts/web-target.sh resolves app-profile
+        # web.target (default: compatibility = Kotlin/Wasm + Kotlin/JS fallback) → task + dist.
+        # Kotlin/JS fallback for consumers without the resolver.
+        RESOLVER="deployment/_shared/scripts/web-target.sh"
+        if [ -f "$RESOLVER" ]; then
+          IFS=$'\t' read -r TGT TASK DIST < <(bash "$RESOLVER" resolve)
+          echo "web.target=$TGT (resolved via $RESOLVER) → task=$TASK dist=$DIST"
+        else
+          TGT=js; TASK=":$PKG:jsBrowserDistribution"; DIST="$PKG/build/dist/js/productionExecutable"
+          echo "no $RESOLVER in consumer — Kotlin/JS fallback → task=$TASK dist=$DIST"
+        fi
+        { echo "target=$TGT"; echo "task=$TASK"; echo "dist=$DIST"; } >> "$GITHUB_OUTPUT"
+
+    - name: Build distribution
+      shell: bash
+      env: { TASK: '${{ steps.webtarget.outputs.task }}', FLAVOR: '${{ inputs.flavor }}' }
+      run: ./gradlew "$TASK" ${FLAVOR:+"-PkmpFlavor=$FLAVOR"}
+
+    - name: Resolve project + branch
+      id: target
+      shell: bash
+      env:
+        PROJECT:      ${{ inputs.project_name }}
+        REPO:         ${{ github.event.repository.name }}
+        TARGET_STAGE: ${{ inputs.target_stage }}
+        PROD_BRANCH:  ${{ inputs.production_branch }}
+      run: |
+        echo "project=${PROJECT:-$REPO}" >> "$GITHUB_OUTPUT"
+        if [ "$TARGET_STAGE" = production ]; then echo "branch=$PROD_BRANCH" >> "$GITHUB_OUTPUT"
+        else echo "branch=$TARGET_STAGE" >> "$GITHUB_OUTPUT"; fi
+
+    - name: Deploy via Wrangler
+      uses: cloudflare/wrangler-action@v3
+      with:
+        apiToken:  ${{ inputs.cloudflare_api_token }}
+        accountId: ${{ inputs.cloudflare_account_id }}
+        command: >-
+          pages deploy ${{ steps.webtarget.outputs.dist }}
+          --project-name=${{ steps.target.outputs.project }}
+          --branch=${{ steps.target.outputs.branch }}
